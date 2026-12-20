@@ -1,0 +1,91 @@
+# A project file: copy it to ~/.rq/projects/<project>.toml and pass --project <project>.
+
+# Queued tasks whose commit is already in this branch are dropped.
+base_branch = "origin/main"
+
+[weights]
+aging = 0.2
+max_wait_minutes = 90
+review_after_minutes = 60
+unblock_weight = 15
+
+[weights.class_weights]
+release-blocker = 100
+landing-ci = 80
+critical-path = 40
+normal = 10
+background = 1
+
+# Kind rules: the first pattern found in the command names the kind.
+# The first capture group, if any, is added to the signature (example:unit:core).
+# default_minutes, cores and memory_gb are used until three runs have been measured.
+[[kinds]]
+name = "ci"
+pattern = "make ci"
+default_minutes = 45
+cores = 8
+memory_gb = 12
+class = "landing-ci"
+
+[[kinds]]
+name = "unit"
+pattern = "cargo test(?: -p (\\S+))?"
+default_minutes = 12
+cores = 6
+memory_gb = 4
+
+[[kinds]]
+name = "e2e"
+pattern = "npm run e2e"
+default_minutes = 20
+cores = 4
+memory_gb = 6
+requires = ["linux"]
+
+[[kinds]]
+name = "app-compare"
+pattern = "compare\\.ps1"
+default_minutes = 15
+requires = ["windows"]
+locks = ["app"]
+
+[[kinds]]
+name = "probe"
+pattern = "^(?:ls|cat|tail|git log)"
+default_minutes = 1
+light = true
+
+# Class rules on the worktree name, used when --class is not given.
+[[classes]]
+worktree = "^hotfix-"
+class = "release-blocker"
+
+# Optional: build the resources from an existing hosts file.
+# [sync]
+# hosts_command = "cat ~/myproject/tools/hosts.json"   # any command printing {"hosts": [...]}
+# ssh_field = "ssh"
+# slots_field = "slots"
+# disk_floor_field = "min_free_gb"
+# lock_field = "lock"              # a non-empty value creates the lock <lock_name>@<host>
+# lock_name = "app"
+# flag_tags = ["ci"]               # boolean fields that become tags
+# os_tags = { unix = ["linux"], windows = ["windows"] }
+
+# Resources declared directly.
+[[resources]]
+name = "laptop"
+kind = "host"
+tags = ["mac"]
+os = "mac"
+ssh = ""
+slots = 2
+
+# Optional: observe an existing file-based queue (read-only) before switching to rq.
+# [shadow]
+# hosts = ["builder"]
+# queue_dirs = ["work/queue", "work/ci-queue"]   # relative to the remote home
+# slot_root = "work"                              # folders holding lock/, kind, owner
+# light_queues = []
+# ci_queue = "work/ci-queue"
+# queue_classes = { "work/ci-queue" = "landing-ci" }
+# worktree_root = "~/myproject/worktrees"         # local worktrees named like the tickets

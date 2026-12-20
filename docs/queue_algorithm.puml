@@ -1,0 +1,111 @@
+@startuml queue_algorithm
+title rq - how the queue is parametrized and reordered (one scheduling pass)
+
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 12
+skinparam ActivityBackgroundColor #F7F7F7
+skinparam ActivityBorderColor #555555
+skinparam NoteBackgroundColor #FFFFFF
+skinparam NoteBorderColor #999999
+skinparam ArrowColor #444444
+
+legend top left
+  <b>Task parameters</b>
+  |= kind |= parameter |= source |= example |
+  | qualitative | class | declared by the session | release-blocker, landing-ci, critical-path, normal, background |
+  | qualitative | requirements (tags) | project rule file + declared | windows, linux, mac, licensed-app, gpu |
+  | qualitative | lock | declared | license@host-b (one licensed app at a time) |
+  | qualitative | light | declared | read-only probe, listing |
+  | qualitative | kind signature | derived by project rules | myproject:test:unit |
+  | qualitative | owner | automatic | session name, pid, worktree, branch |
+  | quantitative | est_minutes | learned: median of past runs of the kind on that host | 6.5 |
+  | quantitative | cores, memory_gb | learned peak (0.7 old + 0.3 new) | 8 cores, 6 GB |
+  | quantitative | unblocks | number, or open dependents in the plan file | 3 |
+  | quantitative | waited_minutes | now - queued_at | 42 |
+  | quantitative | deadline | optional, declared | 18:00 |
+
+  <b>Resource parameters</b>
+  | quantitative | free cores, free memory, free disk | measured by the host probe |
+  | quantitative | speed factor | learned per host (host-a 1.0, host-b 1.7) |
+  | qualitative | tags, enabled, exclusive locks, quota window | hosts file + probe |
+
+  <b>Weights</b> (project file, defaults)
+  class_weight: release-blocker 100, landing-ci 80, critical-path 40, normal 10, background 1
+  unblock_weight 15, aging 0.2 per minute, max_wait 90 min, review_after 60 min
+endlegend
+
+start
+:pass starts (a client waits, a run ends, or the manager runs <i>rq sweep</i>);
+
+partition "1. Hygiene" {
+  :for each queued task;
+  if (owner process gone?) then (yes)
+    :drop, log <i>owner gone</i>;
+  elseif (branch already in base / worktree deleted?) then (yes)
+    :drop, log <i>stale</i>;
+  elseif (same worktree + same kind queued again?) then (yes)
+    :keep the newest, drop the older;
+  elseif (waited > review_after and class is low?) then (yes)
+    :list in <i>rq review</i>\n(manager asks the owner session,\noptional Claude keep/drop advice);
+  else (no)
+  endif
+}
+
+partition "2. Refresh measurements" {
+  :probe each resource: free cores, memory, disk, load;
+  :est_minutes(task, host) = learned median(kind) x speed(host)\n(project default until 3 runs);
+}
+
+partition "3. Score every queued task (deterministic)" {
+  :value = class_weight[class]\n      + unblock_weight x unblocks\n      + deadline_boost;
+  :score = (value + aging x waited_minutes) / max(est_minutes, 1);
+  note right
+    WSJF: value per minute of machine time.
+    A short, valuable task goes first;
+    a long, low task climbs as it waits.
+    Ties: earlier queued_at first.
+
+    <b>Example</b>
+    hotfix: release-blocker, 8 min, waited 5
+      (100 + 0.2 x 5) / 8 = <b>12.6</b>
+    lane verify: normal, 2 unblocks, 25 min, waited 60
+      (10 + 30 + 0.2 x 60) / 25 = <b>2.1</b>
+    docs probe: background, light
+      skips the build queue (light lane)
+    Result: the hotfix runs first, though it arrived last
+  end note
+  if (waited_minutes > max_wait?) then (yes)
+    :pinned = true (head of its resource);
+  else (no)
+  endif
+  :sort by (pinned desc, score desc, queued_at asc);
+}
+
+partition "4. Allocate (no preemption)" {
+  :for each task in sorted order;
+  if (light?) then (yes)
+    :run now on the light lane;
+  else (no)
+    :candidates = enabled resources whose tags match\nand whose free capacity fits (cores, memory, lock, quota);
+    if (any candidate?) then (yes)
+      :host = candidate with the earliest expected finish,\nwhere finish = work ahead on it + est_minutes(task, host);
+      :grant lease (tied to the client pid + heartbeat);
+      :subtract the task's cores and memory from that host;
+    else (no)
+      :keep waiting; show expected start in <i>rq status</i>;
+    endif
+  endif
+}
+
+partition "5. Run and learn" {
+  :client runs the command on the granted host;
+  if (client dies or Ctrl-C?) then (yes)
+    :lease released at once,\nnothing left waiting on the host;
+  else (no)
+    :record wall time, peak cores, peak memory, exit code;
+    :update learned cost of the kind and the host speed;
+  endif
+}
+stop
+
+@enduml
