@@ -101,7 +101,7 @@ def class_for(dict_project, str_worktree_name, str_queue):
 
 def worktree_details(dict_project, str_worktree_name):
     str_root = os.path.expanduser(dict_project.get("shadow", {}).get("worktree_root", ""))
-    dict_details = {"worktree": str_worktree_name, "branch": "", "commit_sha": ""}
+    dict_details = {"worktree": str_worktree_name, "branch": "", "commit_sha": "", "own_commits": 0}
     if str_root != "":
         dict_details["worktree"] = os.path.join(str_root, str_worktree_name)
         if os.path.isdir(dict_details["worktree"]):
@@ -111,6 +111,7 @@ def worktree_details(dict_project, str_worktree_name):
             dict_details["commit_sha"] = subprocess.run(
                 ["git", "-C", dict_details["worktree"], "rev-parse", "HEAD"], capture_output=True, text=True
             ).stdout.strip()
+            dict_details["own_commits"] = store.own_commit_count(dict_details["worktree"], dict_project.get("base_branch", ""))
     return dict_details
 
 
@@ -150,7 +151,7 @@ def apply_observation(connection_state, str_project, str_host, dict_measure, flo
             if dict_ticket["queue"] in list_light_queues or dict_rule.get("light", False):
                 int_light = 1
             connection_state.execute(
-                "insert into task (project, kind, command, worktree, branch, commit_sha, owner_name, class, pin_resource, light, state, queued_at, heartbeat_at, source, external_id, external_queue) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, 'shadow', ?, ?)",
+                "insert into task (project, kind, command, worktree, branch, commit_sha, own_commits, owner_name, class, pin_resource, light, state, queued_at, heartbeat_at, source, external_id, external_queue) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, 'shadow', ?, ?)",
                 (
                     str_project,
                     str_kind,
@@ -158,6 +159,7 @@ def apply_observation(connection_state, str_project, str_host, dict_measure, flo
                     dict_details["worktree"],
                     dict_details["branch"],
                     dict_details["commit_sha"],
+                    dict_details["own_commits"],
                     str_worktree_name,
                     class_for(dict_project, str_worktree_name, dict_ticket["queue"]),
                     str_host,
@@ -197,7 +199,7 @@ def apply_observation(connection_state, str_project, str_host, dict_measure, flo
             if dict_slot_owner["kind"] == "ci":
                 str_queue = dict_shadow.get("ci_queue", "")
             connection_state.execute(
-                "insert into task (project, kind, command, worktree, branch, commit_sha, owner_name, class, pin_resource, light, state, resource, queued_at, started_at, heartbeat_at, source, external_id, external_queue) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, 'shadow', ?, '')",
+                "insert into task (project, kind, command, worktree, branch, commit_sha, own_commits, owner_name, class, pin_resource, light, state, resource, queued_at, started_at, heartbeat_at, source, external_id, external_queue) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?, 'shadow', ?, '')",
                 (
                     str_project,
                     str_kind,
@@ -205,6 +207,7 @@ def apply_observation(connection_state, str_project, str_host, dict_measure, flo
                     dict_details["worktree"],
                     dict_details["branch"],
                     dict_details["commit_sha"],
+                    dict_details["own_commits"],
                     str_worktree_name,
                     class_for(dict_project, str_worktree_name, str_queue),
                     str_host,

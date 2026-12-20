@@ -91,7 +91,7 @@ The hotfix runs first although it arrived last; the probe runs at once on the li
 Every client pass (and `rq sweep`) cleans the queue:
 
 - **owner gone**: the client process ended (checked by pid and start time) or stopped sending heartbeats. Its lease or ticket is released at once;
-- **stale**: its worktree was deleted, or its commit is already in the project's base branch;
+- **stale**: its worktree was deleted, or its branch was merged (it had commits of its own when queued, they are all in the base branch now, and the tree is clean). A fresh branch with no commits yet is kept;
 - **duplicate**: the same worktree and kind queued twice. The newest one stays;
 - **impossible**: no enabled machine matches its requirements.
 

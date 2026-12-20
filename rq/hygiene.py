@@ -31,7 +31,7 @@ def sweep(connection_state, float_now):
             str_worktree = dict_task["worktree"]
             if str_worktree.startswith("/") and not os.path.isdir(str_worktree):
                 dict_reasons[dict_task["id"]] = "worktree deleted (" + str_worktree + ")"
-            elif str_worktree.startswith("/") and dict_task["commit_sha"] != "" and dict_project.get("base_branch", "") != "":
+            elif str_worktree.startswith("/") and dict_task["commit_sha"] != "" and dict_task["own_commits"] > 0 and dict_project.get("base_branch", "") != "":
                 str_base = dict_project["base_branch"]
                 str_cache_key = str_worktree + "|" + dict_task["commit_sha"]
                 if str_cache_key not in dict_merged_cache:
@@ -42,6 +42,11 @@ def sweep(connection_state, float_now):
                             capture_output=True,
                         )
                         bool_merged = process_git.returncode == 0
+                        if bool_merged:
+                            str_dirty = subprocess.run(
+                                ["git", "-C", str_worktree, "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True
+                            ).stdout.strip()
+                            bool_merged = str_dirty == ""
                     dict_merged_cache[str_cache_key] = bool_merged
                 if dict_merged_cache[str_cache_key]:
                     dict_reasons[dict_task["id"]] = "branch " + dict_task["branch"] + " already in " + str_base

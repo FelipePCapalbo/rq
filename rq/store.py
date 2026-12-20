@@ -2,6 +2,7 @@ import json
 import os
 import socket
 import sqlite3
+import subprocess
 import tomllib
 
 str_repository_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -59,6 +60,7 @@ create table if not exists task (
     worktree text not null default '',
     branch text not null default '',
     commit_sha text not null default '',
+    own_commits integer not null default 0,
     owner_name text not null default '',
     owner_pid integer not null default 0,
     owner_start text not null default '',
@@ -169,6 +171,11 @@ def open_state():
     connection_state.execute("pragma journal_mode=wal")
     connection_state.execute("pragma busy_timeout=30000")
     connection_state.executescript(str_schema)
+    list_task_columns = []
+    for row_column in connection_state.execute("pragma table_info(task)"):
+        list_task_columns.append(row_column["name"])
+    if "own_commits" not in list_task_columns:
+        connection_state.execute("alter table task add column own_commits integer not null default 0")
     return connection_state
 
 
@@ -214,3 +221,12 @@ def split_list(str_value):
         if str_item.strip() != "":
             list_items.append(str_item.strip())
     return list_items
+
+
+def own_commit_count(str_worktree, str_base):
+    int_count = 0
+    if str_base != "" and os.path.isdir(str_worktree):
+        process_git = subprocess.run(["git", "-C", str_worktree, "rev-list", "--count", str_base + "..HEAD"], capture_output=True, text=True)
+        if process_git.returncode == 0:
+            int_count = int(process_git.stdout.strip())
+    return int_count

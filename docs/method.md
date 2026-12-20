@@ -70,7 +70,7 @@ Granted tasks of real clients become `running`. Shadow tasks are only simulated.
 
 - owner gone, or heartbeat lost;
 - worktree deleted;
-- commit already in `base_branch` (the branch was merged);
+- branch merged: when the task was queued, its branch had commits of its own (ahead of `base_branch`), all of them are now in `base_branch`, and the worktree has no uncommitted changes. A fresh branch whose tip equals a base commit, or a dirty tree, is never stale;
 - a duplicate: the same project, worktree and kind queued again. The newest one stays;
 - no enabled resource matches the task's requirements.
 

@@ -109,7 +109,7 @@ def create_task(connection_state, namespace_arguments, str_command, int_holder_p
         else:
             float_deadline = float(str_deadline)
     cursor_insert = connection_state.execute(
-        "insert into task (project, kind, command, worktree, branch, commit_sha, owner_name, owner_pid, owner_start, holder_pid, holder_start, machine, pane, class, requires, locks, pools, pin_resource, cores, memory_gb, unblocks, unblock_ids, deadline, light, state, queued_at, heartbeat_at, source) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, 'rq')",
+        "insert into task (project, kind, command, worktree, branch, commit_sha, own_commits, owner_name, owner_pid, owner_start, holder_pid, holder_start, machine, pane, class, requires, locks, pools, pin_resource, cores, memory_gb, unblocks, unblock_ids, deadline, light, state, queued_at, heartbeat_at, source) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, 'rq')",
         (
             str_project,
             str_kind,
@@ -117,6 +117,7 @@ def create_task(connection_state, namespace_arguments, str_command, int_holder_p
             str_worktree,
             git_output(str_worktree, ["branch", "--show-current"]),
             git_output(str_worktree, ["rev-parse", "HEAD"]),
+            store.own_commit_count(str_worktree, dict_project.get("base_branch", "")),
             lease.owner_name(int_owner_pid),
             int_owner_pid,
             lease.process_start(int_owner_pid),
